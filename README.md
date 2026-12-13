@@ -12,6 +12,16 @@ Official Objective-C runtime bridge and Apple framework bindings for [Vertex](ht
 
 ## Installation
 
+Install Vertex, if you haven't yet:
+
+```bash
+curl -fsSL https://vertex-language.github.io/install.sh | sh
+```
+
+On Windows, run `irm https://vertex-language.github.io/install.ps1 | iex` in PowerShell.
+
+Then add `objc` to your module:
+
 ```bash
 vertex add objc --git https://github.com/vertex-language/objc
 ```
