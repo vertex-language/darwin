@@ -1,4 +1,4 @@
-// Objective-C blocks (`objc.Block`): the closures AppKit takes for completion
+// Objective-C blocks (`Block`): the closures AppKit takes for completion
 // handlers, such as `NSSavePanel.beginWithCompletionHandler:`.
 
 package objc
@@ -11,6 +11,11 @@ unsafe extern "C" {
     @linkName("_NSConcreteGlobalBlock")
     static NS_CONCRETE_GLOBAL_BLOCK: uint8
 }
+
+/// `BLOCK_IS_GLOBAL`: the runtime never copies or frees the block.
+const BLOCK_IS_GLOBAL: int32 = 1 << 28
+
+static DESCRIPTOR: BlockDescriptor = BlockDescriptor { reserved: 0, size: 40 }
 
 /// The block ABI's descriptor: no copy or dispose helpers, just the size.
 @repr(C)
@@ -30,11 +35,6 @@ struct BlockLiteral {
     descriptor: *const BlockDescriptor
     context: *mut c_void
 }
-
-/// `BLOCK_IS_GLOBAL`: the runtime never copies or frees the block.
-const BLOCK_IS_GLOBAL: int32 = 1 << 28
-
-static DESCRIPTOR: BlockDescriptor = BlockDescriptor { reserved: 0, size: 40 }
 
 /// An Objective-C block that calls a C function with one pointer of
 /// context. Pass `asRaw()` wherever an API takes a block.

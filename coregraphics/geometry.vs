@@ -1,6 +1,7 @@
-// CoreGraphics geometry primitives (`CGPoint`, `CGSize`, `CGRect`).
+// CoreGraphics geometry: `CGPoint`, `CGSize` and `CGRect`, laid out as C
+// lays them out (`@repr(C)`), so they pass by value through `objc_msgSend`.
 
-package objc
+package coregraphics
 
 /// A 2D point in CoreGraphics / AppKit coordinates.
 @repr(C)

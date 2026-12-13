@@ -1,32 +1,14 @@
-// Safe, modern Objective-C runtime bridge for Vertex (`objc`).
-// Inspired by Rust's `objc2`: RAII `Retained<T>`, `AutoreleasePool`,
-// `OnceLock`-cached `Class`/`Sel`, `ClassBuilder`, direct `@linkName("objc_msgSend")`
-// typed dispatch, and `thread.MainThread`.
+// Typed `objc_msgSend` calls. Each signature is its own `@linkName` alias of
+// `objc_msgSend`, so arguments and results go in the registers the ABI puts
+// them in: no variadic call, no transmute.
 
 package objc
 
-import { nullMut } from "ptr"
-import { Send, Sync } from "marker"
-import { cStringBytes } from "io"
-import { MainThread as ThreadMainThread } from "thread"
-
-/// Re-export of `std/thread`'s zero-sized main-thread proof token.
-public type MainThread = ThreadMainThread
+import { CGPoint, CGRect, CGSize } from "darwin/coregraphics"
 
 @cfg(any(target_os = "macos", target_os = "ios"))
 @link(name = "objc", kind = "dylib")
 unsafe extern "C" {
-    func objc_getClass(name: *const uint8) -> *mut c_void
-    func sel_registerName(name: *const uint8) -> *mut c_void
-    func objc_retain(obj: *mut c_void) -> *mut c_void
-    func objc_release(obj: *mut c_void)
-    func objc_autoreleasePoolPush() -> *mut c_void
-    func objc_autoreleasePoolPop(pool: *mut c_void)
-    func objc_allocateClassPair(superCls: *mut c_void, name: *const uint8, extraBytes: uint) -> *mut c_void
-    func objc_registerClassPair(cls: *mut c_void)
-    func class_addMethod(cls: *mut c_void, sel: *mut c_void, imp: *mut c_void, types: *const uint8) -> uint8
-
-    // Direct typed `objc_msgSend` aliases (emit direct BL stubs, exact ARM64 ABI, zero transmute).
     @linkName("objc_msgSend")
     func cMsgSend0(obj: *mut c_void, sel: *mut c_void) -> *mut c_void
     @linkName("objc_msgSend")
@@ -98,117 +80,6 @@ unsafe extern "C" {
     @linkName("objc_msgSend")
     func cMsgSendPtrRectUintPtrPtr(obj: *mut c_void, sel: *mut c_void, r: CGRect, v: uint64, a: *mut c_void, b: *mut c_void) -> *mut c_void
 }
-
-/// Marker trait implemented by every typed Objective-C class wrapper.
-public trait ObjcClass {
-    /// Objective-C class name registered with the runtime (e.g. `"NSWindow"`).
-    func className() -> &static string
-}
-
-/// An Objective-C class handle (`Class`). Safe to cache in a static `OnceLock<Class>`.
-@derive(Clone, Copy, PartialEq, Eq, Debug)
-public struct Class {
-    raw: *mut c_void
-}
-
-unsafe implement Send for Class {}
-unsafe implement Sync for Class {}
-
-implement Class {
-    /// Looks up a registered Objective-C class by name.
-    @cfg(any(target_os = "macos", target_os = "ios"))
-    public func get(name: &string) -> Option<Class> {
-        let c = cStringBytes(name)
-        let raw = unsafe { objc_getClass(c.asPtr()) }
-        if raw.isNull() { None } else { Some(Class { raw }) }
-    }
-
-    @cfg(not(any(target_os = "macos", target_os = "ios")))
-    public func get(_name: &string) -> Option<Class> { None }
-
-    /// Looks up a class by name, panicking if the framework is not linked.
-    public func getOrPanic(name: &string) -> Class {
-        match Class.get(name) {
-            Some(c) => c
-            None => panic("Objective-C class `{name}` not found")
-        }
-    }
-
-    public func asRaw(&self) -> *mut c_void { self.raw }
-}
-
-/// An Objective-C selector (`SEL`). Safe to cache in a static `OnceLock<Sel>`.
-@derive(Clone, Copy, PartialEq, Eq, Debug)
-public struct Sel {
-    raw: *mut c_void
-}
-
-unsafe implement Send for Sel {}
-unsafe implement Sync for Sel {}
-
-implement Sel {
-    /// Registers or retrieves the Objective-C selector for `name` (e.g. `"setTitle:"`).
-    @cfg(any(target_os = "macos", target_os = "ios"))
-    public func register(name: &string) -> Sel {
-        let c = cStringBytes(name)
-        Sel { raw: unsafe { sel_registerName(c.asPtr()) } }
-    }
-
-    @cfg(not(any(target_os = "macos", target_os = "ios")))
-    public func register(_name: &string) -> Sel {
-        Sel { raw: nullMut<c_void>() }
-    }
-
-    public func asRaw(&self) -> *mut c_void { self.raw }
-}
-
-/// Builder for defining a new Objective-C subclass at runtime (`objc2::define_class!`).
-public struct ClassBuilder {
-    cls: *mut c_void
-}
-
-implement ClassBuilder {
-    /// Allocates a new subclass named `name` inheriting from `superClass`.
-    /// Returns `None` if a class with `name` already exists.
-    @cfg(any(target_os = "macos", target_os = "ios"))
-    public func new(name: &string, superClass: Class) -> Option<ClassBuilder> {
-        let c = cStringBytes(name)
-        let cls = unsafe { objc_allocateClassPair(superClass.raw, c.asPtr(), 0) }
-        if cls.isNull() { None } else { Some(ClassBuilder { cls }) }
-    }
-
-    @cfg(not(any(target_os = "macos", target_os = "ios")))
-    public func new(_name: &string, _superClass: Class) -> Option<ClassBuilder> { None }
-
-    /// Adds an Objective-C method implementation (`imp`) with type encoding `types`
-    /// (for example `"v@:@"` for `void f(id, SEL, id)`).
-    @cfg(any(target_os = "macos", target_os = "ios"))
-    public unsafe func addMethod(&mut self, sel: Sel, imp: *mut c_void, types: &string) -> bool {
-        let c = cStringBytes(types)
-        unsafe { class_addMethod(self.cls, sel.raw, imp, c.asPtr()) != 0 }
-    }
-
-    @cfg(not(any(target_os = "macos", target_os = "ios")))
-    public unsafe func addMethod(&mut self, _sel: Sel, _imp: *mut c_void, _types: &string) -> bool {
-        false
-    }
-
-    /// Finalizes and registers the subclass with the Objective-C runtime.
-    @cfg(any(target_os = "macos", target_os = "ios"))
-    public func register(self) -> Class {
-        unsafe { objc_registerClassPair(self.cls) }
-        Class { raw: self.cls }
-    }
-
-    @cfg(not(any(target_os = "macos", target_os = "ios")))
-    public func register(self) -> Class {
-        Class { raw: self.cls }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Direct typed `objc_msgSend` dispatch helpers
-// ---------------------------------------------------------------------------
 
 @cfg(any(target_os = "macos", target_os = "ios"))
 public unsafe func send0(obj: *mut c_void, sel: Sel) -> *mut c_void {
