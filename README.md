@@ -18,7 +18,7 @@ curl -fsSL https://vertex-language.github.io/install.sh | sh
 Then add `darwin` to your module:
 
 ```bash
-vertex add darwin --git https://github.com/vertex-language/darwin
+vertex add darwin
 ```
 
 ## Packages

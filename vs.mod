@@ -1,3 +1,3 @@
-module darwin
-version 0.1.0
-vertex 0.1
+name = "darwin"
+version = "0.1.0"
+vertex = "0.2"
