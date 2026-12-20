@@ -5,7 +5,7 @@ package objc
 import { Drop } from "ops"
 import { Clone } from "clone"
 import { PartialEq, Eq } from "cmp"
-import { Debug, Formatter, Result as FmtResult } from "fmt"
+import { Debug, Formatter, Error as FmtError } from "fmt"
 import { PhantomData } from "marker"
 
 /// Owned, reference-counted pointer to an Objective-C object of class `T`.
@@ -84,7 +84,7 @@ implement<T: ObjcClass> PartialEq for Retained<T> {
 implement<T: ObjcClass> Eq for Retained<T> {}
 
 implement<T: ObjcClass> Debug for Retained<T> {
-    func fmt(&self, f: &mut Formatter) -> FmtResult {
-        write(f, "Retained<{}>({:?})", T.className(), self.raw)
+    func fmt(&self, f: &mut Formatter) raises FmtError {
+        write(f, "Retained<{}>({:?})", T.className(), self.raw)?
     }
 }
